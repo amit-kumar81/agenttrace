@@ -22,3 +22,31 @@ CREATE TABLE IF NOT EXISTS runs (
 
 -- Lets PostgreSQL find a project's newest runs without reading the whole table.
 CREATE INDEX IF NOT EXISTS runs_newest ON runs (project_id, started_at DESC, id);
+
+-- Added after the first version. ALTER adds the columns to a table that
+-- already exists, so saved runs are kept.
+ALTER TABLE runs ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'not_checked';
+ALTER TABLE runs ADD COLUMN IF NOT EXISTS checks JSONB NOT NULL DEFAULT '[]';
+
+-- "When the agent calls this tool, its answer must mention this field."
+CREATE TABLE IF NOT EXISTS rules (
+    id         BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    project_id BIGINT NOT NULL REFERENCES projects (id),
+    tool       TEXT NOT NULL,
+    field      TEXT NOT NULL,
+    UNIQUE (project_id, tool, field)
+);
+
+-- A run saved as a test. The question and data stay in the runs table.
+CREATE TABLE IF NOT EXISTS tests (
+    project_id  BIGINT NOT NULL,
+    run_id      UUID NOT NULL,
+    expected    JSONB NOT NULL,        -- texts a correct answer must include
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    last_status TEXT,                  -- these stay empty until the first replay
+    last_answer JSONB,
+    last_checks JSONB,
+    last_run_at TIMESTAMPTZ,
+    PRIMARY KEY (project_id, run_id),
+    FOREIGN KEY (project_id, run_id) REFERENCES runs (project_id, id)
+);

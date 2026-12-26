@@ -1,110 +1,146 @@
 # AgentTrace
 
-AgentTrace records what an AI agent did to answer a question: the question, the
-tools it called, the data they returned and the final answer. The goal is to
-turn a wrong answer into a test that catches the same mistake next time.
+AgentTrace records what an AI agent did to answer a question, catches answers
+that don't match the agent's own data, and turns each mistake into a test.
 
-## Status
-
-| Part | What it does | State |
-|---|---|---|
-| `sdk/` | Python package that records runs | First version works |
-| `backend/` | Stores runs, one key per project (FastAPI, PostgreSQL) | First version works, not deployed |
-| Checks | Compares the answer with the returned data | Not started |
-| Replay and saved tests | Reruns a question with the saved data | Not started |
-| `frontend/` | Website to browse runs (React) | Not started |
+| Part | What it is |
+|---|---|
+| `sdk/` | A Python package that developers add to their agent |
+| `backend/` | An API that stores and checks runs (FastAPI, PostgreSQL) |
+| `frontend/` | A website to look at runs and tests (React) |
+| `examples/` | A small order bot with a mistake on purpose |
 
 ## Try it
 
-In PowerShell, inside this folder:
+You need Docker Desktop and Python. Run each command in PowerShell, inside this
+folder.
 
-```powershell
-python -m venv .venv
-.venv\Scripts\python -m pip install -e "./sdk[dev]"
-.venv\Scripts\python examples\order_bot.py
-.venv\Scripts\python -m pytest sdk
-```
+1. Start the website, backend and database:
 
-The example bot says order 512 "was delivered", but the recording shows that its
-own data said `Delayed`. That gap is what AgentTrace is meant to catch.
+   ```powershell
+   docker compose up -d --build --wait
+   ```
+
+2. Install the Python package:
+
+   ```powershell
+   python -m venv .venv
+   .venv\Scripts\python -m pip install -e "./sdk[dev]"
+   ```
+
+3. Open http://localhost:8000, create a project and copy its key.
+4. Send the example bot's runs:
+
+   ```powershell
+   $env:AGENTTRACE_KEY="paste the key here"
+   .venv\Scripts\python examples\order_bot.py
+   ```
+
+5. On the website, add a rule: after `get_order`, the answer must mention
+   `status`. Order 512 becomes **Failed**, because its data says Delayed and the
+   bot said delivered.
+6. Open that run and save it as a test that must include `Delayed`.
+7. Replay the test. It fails, because the bot still has the mistake:
+
+   ```powershell
+   .venv\Scripts\python examples\order_bot.py test
+   ```
+
+8. In `examples/order_bot.py`, follow the comment above `run.answer` to fix the
+   bot. Run the test again and it passes.
+
+To stop everything, run `docker compose down`. Your saved runs are kept.
 
 ## Use it in your agent
 
 ```python
+import os
 import agenttrace
 
-agenttrace.init(file="runs.jsonl", hide=["phone"])
+agenttrace.init(
+    api_key=os.environ["AGENTTRACE_KEY"],
+    url="http://localhost:8000",
+    hide=["phone"],  # fields to hide before anything is sent
+)
 
 @agenttrace.tool
 def get_order(order_id):
     return db.find_order(order_id)
 
-with agenttrace.trace("order-bot", question) as run:
-    run.answer = my_agent(question)
+def ask(question):
+    with agenttrace.trace("order-bot", question) as run:
+        run.answer = my_agent(question)
+        return run.answer
 ```
 
-Use `init(api_key=..., url=...)` to send runs to the backend instead of a file.
+`agenttrace.run_tests(ask)` replays the saved tests and returns `True` if they
+all pass. To catch mistakes before a change goes live, run it in GitHub Actions
+and exit with code 1 when it returns `False`, as the example bot does.
 
-## Run the backend
+## How it decides
 
-You need Docker Desktop running, for the database. In PowerShell, inside this
-folder:
-
-```powershell
-docker compose up -d --wait
-.venv\Scripts\python -m pip install -r backend\requirements-dev.txt
-cd backend
-..\.venv\Scripts\python -m app.create_project "Order bot"
-..\.venv\Scripts\python -m uvicorn app.main:app --reload
-```
-
-`create_project` prints a key once. In a second PowerShell window, inside this
-folder, use it to send the example bot's runs:
-
-```powershell
-$env:AGENTTRACE_KEY="paste the key here"
-.venv\Scripts\python examples\order_bot.py
-```
-
-To look at the saved runs, open http://localhost:8000/docs, press **Authorize**,
-paste the key and try `GET /runs`. To run the backend's tests, run
-`..\.venv\Scripts\python -m pytest` inside `backend`.
-
-| Route | What it does |
+| Status | Meaning |
 |---|---|
-| `POST /runs` | Saves one run |
-| `GET /runs` | Lists the project's newest runs |
-| `GET /runs/{id}` | Gives one run with its steps |
-| `GET /health` | Says whether the backend and database work |
+| Failed | The agent crashed, or the answer broke one of your rules |
+| Warning | Something odd: a tool failed, the same call was repeated, or a number in the answer isn't in the data |
+| Passed | A rule matched and nothing looked odd |
+| Not checked | Nothing looked odd, but no rule says what a right answer is |
+
+These checks are ordinary code, not AI.
 
 ## How the code works
 
-Read the files in `sdk/src/agenttrace/` in this order:
+**The package**, in `sdk/src/agenttrace/`:
 
-1. **`__init__.py`** lists what developers can use: `init`, `tool`, `trace`, `flush`.
-2. **`_recorder.py`** has the `@tool` decorator and `trace()`. `trace()` starts a
-   run, and each `@tool` function called inside it adds one step.
-3. **`_masking.py`** copies the data into plain JSON and hides private fields.
-4. **`_sender.py`** has `init()` and the background thread that saves runs.
+1. `__init__.py` lists what developers can use.
+2. `_recorder.py` has `trace()`, which starts a run, and `@tool`, which adds one
+   step to it for each call.
+3. `_masking.py` copies the data into plain JSON and hides private fields.
+4. `_sender.py` has `init()` and the background thread that sends runs.
+5. `_replay.py` gives tools their saved results during a test.
+6. `_testing.py` has `run_tests()`.
 
-Then the backend, in `backend/app/`:
+It runs inside other people's apps, so recording never breaks the app and the
+package installs nothing extra.
 
-1. **`schema.sql`** has the two tables, `projects` and `runs`.
-2. **`keys.py`** makes a project's key and stores only its hash.
-3. **`main.py`** has the routes. The key in the request decides which project's
-   runs you can reach.
-4. **`db.py`** opens the database connections.
+**The backend**, in `backend/app/`:
 
-Two rules shape the package, because it runs inside someone else's app:
+1. `main.py` starts the app.
+2. `schema.sql` has the tables, and `db.py` connects to them.
+3. `keys.py` makes project keys and stores only their hashes. `deps.py` uses the
+   key in each request to find the project.
+4. `checks.py` compares answers with data.
+5. `projects.py`, `runs.py`, `rules.py` and `saved_tests.py` have the routes.
+   See them all at http://localhost:8000/docs.
 
-- **Never break their app.** Recording errors are logged, not raised.
-- **Install nothing extra.** It uses only Python's standard library.
+**The website**, in `frontend/src/`: `App.jsx` chooses the page, `api.js` talks
+to the backend, and each page has its own file.
+
+## Work on the code
+
+```powershell
+.venv\Scripts\python -m pip install -r backend\requirements-dev.txt
+docker compose up -d --wait db
+.venv\Scripts\python -m pytest sdk
+cd backend; ..\.venv\Scripts\python -m pytest
+```
+
+For the website, start everything as above, then run `npm install` and
+`npm run dev` inside `frontend`. Changes show at once at the address it prints.
 
 ## Limits to know
 
-- `hide` works on field names. It can't find a phone number written inside a
-  sentence, such as in the question, the answer or an error message.
-- A tool that runs in a thread you started yourself is not linked to the run.
-- There is no sign-up yet. Projects are created from the command line.
-- A project's key can both save and read that project's runs, so keep it secret.
+- A check can't know the truth. If a tool returns wrong data and the answer
+  repeats it, the run passes.
+- Rules look for words. "It is not delayed" still mentions "delayed".
+- `hide` works on field names. It can't find a phone number inside a sentence,
+  such as in a question, an answer or an error message.
+- A replay gives tools' results back as plain JSON, with hidden fields still
+  hidden. An agent that needs a hidden field, or a tool that returns custom
+  objects, may not replay correctly.
+- A replay fails if the agent makes a tool call that the saved run doesn't have.
+- A tool that runs in a thread you started yourself isn't linked to the run.
 - If the server is down, runs are dropped, not saved for later.
+- There are no user accounts. Anyone with a project's key can read and change
+  that project, and anyone who can open the website can create one. On a public
+  server, set `ALLOW_NEW_PROJECTS=false`.

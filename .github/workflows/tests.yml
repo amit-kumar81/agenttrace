@@ -43,3 +43,22 @@ jobs:
       - run: pip install -e ./sdk -r backend/requirements-dev.txt
       - run: pytest
         working-directory: backend
+
+  # Builds the website and the whole app, starts it, and sends it real runs.
+  app:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e ./sdk
+      - run: docker compose up -d --build --wait
+      - run: curl -sf http://localhost:8000/ | grep -q AgentTrace
+      - name: Send runs and read them back
+        run: |
+          export AGENTTRACE_KEY=$(curl -sf http://localhost:8000/projects \
+            -H "Content-Type: application/json" -d '{"name": "CI"}' | jq -r .key)
+          python examples/order_bot.py
+          curl -sf http://localhost:8000/runs -H "Authorization: Bearer $AGENTTRACE_KEY" \
+            | jq -e 'length == 2'
