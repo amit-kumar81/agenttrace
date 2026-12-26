@@ -116,6 +116,24 @@ package installs nothing extra.
 **The website**, in `frontend/src/`: `App.jsx` chooses the page, `api.js` talks
 to the backend, and each page has its own file.
 
+## Put it online
+
+It runs free on Render, with the database on Neon.
+
+1. On [Neon](https://console.neon.tech), create a project in AWS US West
+   (Oregon). Press **Connect** and copy the connection string.
+2. On [Render](https://dashboard.render.com), press **New**, then **Blueprint**,
+   and choose this repository. Render reads `render.yaml` and asks for
+   `DATABASE_URL`: paste the connection string.
+3. When the deploy is done, open the address Render shows and create your
+   project.
+4. In Render, open the service's **Environment** page and add
+   `ALLOW_NEW_PROJECTS` with the value `false`, so strangers can't create
+   projects on your server.
+
+Treat the connection string like a password. A free Render service sleeps after
+15 minutes without visitors and takes about a minute to wake up.
+
 ## Work on the code
 
 ```powershell
@@ -141,6 +159,8 @@ For the website, start everything as above, then run `npm install` and
 - A replay fails if the agent makes a tool call that the saved run doesn't have.
 - A tool that runs in a thread you started yourself isn't linked to the run.
 - If the server is down, runs are dropped, not saved for later.
+- When an app closes, runs still being sent get only 3 seconds. A short script
+  should end with `agenttrace.flush(timeout=90)`.
 - There are no user accounts. Anyone with a project's key can read and change
   that project, and anyone who can open the website can create one. On a public
   server, set `ALLOW_NEW_PROJECTS=false`.

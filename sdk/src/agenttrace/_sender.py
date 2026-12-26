@@ -114,7 +114,9 @@ def request(method, path, body=None):
         },
         method=method,
     )
-    with urllib.request.urlopen(message, timeout=5) as response:
+    # Free servers fall asleep and can take a minute to wake up. Waiting is fine
+    # here, because recording happens in the background.
+    with urllib.request.urlopen(message, timeout=90) as response:
         return json.loads(response.read() or "null")
 
 

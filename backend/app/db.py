@@ -19,7 +19,12 @@ def open_pool():
         os.environ.get("DATABASE_URL", LOCAL_DATABASE),
         min_size=1,
         max_size=5,
-        kwargs={"row_factory": dict_row},  # rows come back as dictionaries
+        kwargs={
+            "row_factory": dict_row,  # rows come back as dictionaries
+            # Neon shares its connections between apps, which can break
+            # PostgreSQL's prepared statements, so don't use them.
+            "prepare_threshold": None,
+        },
         check=ConnectionPool.check_connection,  # replace connections that died
         open=False,
     )
