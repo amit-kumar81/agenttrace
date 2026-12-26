@@ -1,0 +1,20 @@
+# The database for working on your own computer: docker compose up -d
+# The password is only for this local database, which other computers can't reach.
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: agenttrace
+      POSTGRES_PASSWORD: agenttrace
+      POSTGRES_DB: agenttrace
+    ports:
+      - "127.0.0.1:5544:5432" # 5544, because 5432 is often already in use
+    volumes:
+      - agenttrace-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U agenttrace"]
+      interval: 2s
+      retries: 30
+
+volumes:
+  agenttrace-db:

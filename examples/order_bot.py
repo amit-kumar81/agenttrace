@@ -2,9 +2,12 @@
 
 There is no real AI here yet. The answers are written by hand, and one is wrong
 on purpose, so you can see what a recorded mistake looks like.
+
+Runs go to a file, or to the AgentTrace backend if AGENTTRACE_KEY is set.
 """
 
 import json
+import os
 from pathlib import Path
 
 import agenttrace
@@ -31,12 +34,20 @@ def ask(question, order_id):
 
 
 if __name__ == "__main__":
-    RUNS_FILE.unlink(missing_ok=True)  # start fresh each time
-    agenttrace.init(file=RUNS_FILE, hide=["phone"])
+    key = os.environ.get("AGENTTRACE_KEY")
+    if key:
+        url = os.environ.get("AGENTTRACE_URL", "http://localhost:8000")
+        agenttrace.init(api_key=key, url=url, hide=["phone"])
+    else:
+        RUNS_FILE.unlink(missing_ok=True)  # start fresh each time
+        agenttrace.init(file=RUNS_FILE, hide=["phone"])
 
     ask("Where is order 513?", 513)
     ask("Where is order 512?", 512)
 
-    agenttrace.flush()  # wait for the background thread before reading the file
-    for line in RUNS_FILE.read_text(encoding="utf-8").splitlines():
-        print(json.dumps(json.loads(line), indent=2))
+    agenttrace.flush()  # wait for the background thread to finish
+    if key:
+        print("Sent 2 runs to", url, "(any problem is shown above)")
+    else:
+        for line in RUNS_FILE.read_text(encoding="utf-8").splitlines():
+            print(json.dumps(json.loads(line), indent=2))
