@@ -57,7 +57,9 @@ def main():
 
     ask("Where is order 513?")
     ask("Where is order 512?")
-    agenttrace.flush()  # wait for the background thread to finish
+    # Wait for the background thread to finish. A sleeping server needs a while.
+    if not agenttrace.flush(timeout=90):
+        sys.exit("The server took too long. Open it in your browser, then try again.")
     if key:
         print("Sent 2 runs to", url, "(any problem is shown above)")
     else:

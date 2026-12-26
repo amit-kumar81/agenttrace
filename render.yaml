@@ -1,0 +1,15 @@
+# Tells Render how to host AgentTrace: one free service that runs the Dockerfile.
+# The database is on Neon, because Render's free database expires after 30 days.
+services:
+  - type: web
+    name: agenttrace
+    runtime: docker
+    plan: free
+    region: oregon # choose the same area for the Neon database
+    autoDeployTrigger: checksPass # deploy main only after the tests pass on GitHub
+    # Not /health: that asks the database, which would stop Neon from sleeping
+    # and use up its free hours.
+    healthCheckPath: /
+    envVars:
+      - key: DATABASE_URL
+        sync: false # a secret, so Render asks for it instead of reading it here

@@ -12,6 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from . import projects, rules, runs, saved_tests
 from .db import open_pool
 from .deps import Db
+from .limits import LimitBodySize
 
 
 @asynccontextmanager
@@ -22,6 +23,7 @@ async def lifespan(app):
 
 
 app = FastAPI(title="AgentTrace", lifespan=lifespan)
+app.add_middleware(LimitBodySize)
 app.include_router(projects.router)
 app.include_router(runs.router)
 app.include_router(rules.router)

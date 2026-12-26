@@ -129,3 +129,13 @@ def test_accepts_what_the_python_package_sends(client, new_headers, tmp_path):
     saved = client.get(f"/runs/{recorded['id']}", headers=headers).json()
     assert saved["steps"] == recorded["steps"]
     assert saved["answer"] == "It is delayed."
+
+
+def test_refuses_a_huge_request(client, new_headers):
+    headers = new_headers()
+    run = make_run(answer="x" * 2_000_001)
+    assert client.post("/runs", json=run, headers=headers).status_code == 413
+    # Also when the sender doesn't say the size in advance.
+    chunks = (b"x" * 500_000 for _ in range(5))
+    assert client.post("/runs", content=chunks, headers=headers).status_code == 413
+    assert client.get("/runs", headers=headers).json() == []
