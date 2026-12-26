@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { api, useLoad } from './api.js'
-import { asText, Checks, Json, Message, Status } from './parts.jsx'
+import { asText, Checks, Json, Message, Question, Status } from './parts.jsx'
 
 export default function RunPage({ id }) {
   const { data: run, error, reload } = useLoad(`/runs/${encodeURIComponent(id)}`)
@@ -22,7 +22,7 @@ export default function RunPage({ id }) {
       <ol className="timeline">
         <li>
           <h3>Question</h3>
-          <p>{asText(run.question)}</p>
+          <Question value={run.question} />
         </li>
         {run.steps.map((step, index) => (
           <li key={index} className={step.error ? 'bad' : undefined}>
