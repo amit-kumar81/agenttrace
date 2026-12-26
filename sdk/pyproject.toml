@@ -1,0 +1,23 @@
+# This file turns the folder into a package that pip can install.
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+# The name used in "pip install". Plain "agenttrace" is taken on PyPI.
+# In code it is still "import agenttrace", from the folder name in src/.
+name = "agenttrace-kit"
+version = "0.1.0"
+description = "Records each run of an AI agent: question, tool calls, returned data and answer."
+readme = "README.md"
+requires-python = ">=3.10"
+# Empty on purpose: a package runs inside other people's apps, and every
+# extra dependency could clash with the versions they use.
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
