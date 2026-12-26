@@ -19,10 +19,24 @@ export function Message({ error, children }) {
   )
 }
 
+// A chat agent may record the whole conversation as the question.
+const isConversation = (value) =>
+  Array.isArray(value) && value.length > 0 && value.every((m) => typeof m?.content === 'string')
+
 // Questions and answers are usually text, but an agent may use any JSON value.
 export function asText(value) {
   if (value === null || value === undefined) return 'No answer'
+  if (isConversation(value)) return value.at(-1).content // the newest question
   return typeof value === 'string' ? value : JSON.stringify(value)
+}
+
+export function Question({ value }) {
+  if (!isConversation(value)) return <p>{asText(value)}</p>
+  return value.map((message, index) => (
+    <p key={index}>
+      <strong>{message.role}:</strong> {message.content}
+    </p>
+  ))
 }
 
 export function Json({ value }) {
