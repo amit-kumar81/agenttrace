@@ -8,7 +8,7 @@ import time
 import uuid
 from datetime import datetime, timezone
 
-from . import _sender
+from . import _replay, _sender
 from ._masking import clean
 
 log = logging.getLogger("agenttrace")
@@ -45,18 +45,20 @@ class Run:
     def __exit__(self, error_type, error, traceback):  # runs when it ends
         try:
             _current_run.reset(self._token)
-            _sender.send(
-                {
-                    "id": self.id,
-                    "agent": _safe_copy(self.agent),
-                    "question": _safe_copy(self.question),
-                    "steps": list(self.steps),
-                    "answer": _safe_copy(self.answer),
-                    "error": _describe(error),
-                    "started_at": self._started_at.isoformat(),
-                    "duration_ms": _ms_since(self._timer),
-                }
-            )
+            finished = {
+                "id": self.id,
+                "agent": _safe_copy(self.agent),
+                "question": _safe_copy(self.question),
+                "steps": list(self.steps),
+                "answer": _safe_copy(self.answer),
+                "error": _describe(error),
+                "started_at": self._started_at.isoformat(),
+                "duration_ms": _ms_since(self._timer),
+            }
+            if _replay.current:
+                _replay.current.runs.append(finished)
+            else:
+                _sender.send(finished)
         except Exception as problem:
             log.warning("AgentTrace could not record a run: %s", problem)
         return False  # let the app's own error, if any, continue as normal
@@ -74,7 +76,10 @@ def tool(func):
         async def async_wrapper(*args, **kwargs):
             step = _start_step(func, args, kwargs)
             try:
-                result = await func(*args, **kwargs)
+                if _replay.current:
+                    result = _saved_result(func, args, kwargs)
+                else:
+                    result = await func(*args, **kwargs)
             except BaseException as error:
                 _finish_step(step, error=error)
                 raise
@@ -87,7 +92,10 @@ def tool(func):
     def wrapper(*args, **kwargs):
         step = _start_step(func, args, kwargs)
         try:
-            result = func(*args, **kwargs)
+            if _replay.current:
+                result = _saved_result(func, args, kwargs)
+            else:
+                result = func(*args, **kwargs)
         except BaseException as error:
             _finish_step(step, error=error)
             raise  # the app must still see its own error
@@ -95,6 +103,12 @@ def tool(func):
         return result
 
     return wrapper
+
+
+def _saved_result(func, args, kwargs):
+    """Used while replaying a test, instead of calling the real function."""
+    inputs = _safe_copy(_name_inputs(func, args, kwargs))
+    return _replay.current.result_for(func.__name__, inputs)
 
 
 def _start_step(func, args, kwargs):

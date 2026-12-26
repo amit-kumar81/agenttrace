@@ -7,3 +7,4 @@ dist/
 .env
 # Recorded runs can hold private data, so they never go to GitHub.
 *.jsonl
+node_modules/

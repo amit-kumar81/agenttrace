@@ -94,22 +94,28 @@ def _work():
 
 
 def _deliver(run):
-    text = json.dumps(run)
     if _settings["file"]:
         with open(_settings["file"], "a", encoding="utf-8") as output:
-            output.write(text + "\n")
+            output.write(json.dumps(run) + "\n")
     if _settings["api_key"]:
-        request = urllib.request.Request(
-            _settings["url"] + "/runs",
-            data=text.encode("utf-8"),
-            headers={
-                "Content-Type": "application/json",
-                "Authorization": "Bearer " + _settings["api_key"],
-            },
-            method="POST",
-        )
-        with urllib.request.urlopen(request, timeout=5):
-            pass
+        request("POST", "/runs", run)
+
+
+def request(method, path, body=None):
+    """Send one request to the AgentTrace server and return its JSON answer."""
+    if not _settings["api_key"]:
+        raise RuntimeError("Call agenttrace.init(api_key=...) first")
+    message = urllib.request.Request(
+        _settings["url"] + path,
+        data=None if body is None else json.dumps(body).encode("utf-8"),
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": "Bearer " + _settings["api_key"],
+        },
+        method=method,
+    )
+    with urllib.request.urlopen(message, timeout=5) as response:
+        return json.loads(response.read() or "null")
 
 
 # When the app closes, give the last runs a moment to get out.

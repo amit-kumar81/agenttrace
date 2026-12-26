@@ -1,4 +1,4 @@
-# The database for working on your own computer: docker compose up -d
+# Runs all of AgentTrace on your own computer: docker compose up -d --build --wait
 # The password is only for this local database, which other computers can't reach.
 services:
   db:
@@ -13,6 +13,20 @@ services:
       - agenttrace-db:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U agenttrace"]
+      interval: 2s
+      retries: 30
+
+  app:
+    build: .
+    environment:
+      DATABASE_URL: postgresql://agenttrace:agenttrace@db:5432/agenttrace
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/health')"]
       interval: 2s
       retries: 30
 
